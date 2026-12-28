@@ -200,7 +200,7 @@ function VersionsDialog({
         <DialogHeader>
           <DialogTitle>History of {skill.name}</DialogTitle>
           <DialogDescription>
-            Restoring a version saves it as a new version — nothing is lost.
+            Restoring a version saves it as a new version, so nothing is lost.
           </DialogDescription>
         </DialogHeader>
         {versions.isPending ? <LoadingBlock rows={2} label="Loading history…" /> : null}
