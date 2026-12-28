@@ -7,7 +7,7 @@ import { ACTIVE_SESSION_STATUSES, parseOrgPolicy, type SessionStatus } from '@lo
 import type { AppContext } from '../context';
 import { HARDENING_SCHEDULES, PLATFORM_SCHEDULES } from '../lib/jobs';
 import { expireApprovals } from './agentChat.service';
-import { decryptApiKey } from './apiKey.service';
+import { adapterFor, decryptApiKey } from './apiKey.service';
 import { getOrConnectSandbox, provisionSession, stopSession } from './sessionLifecycle.service';
 import { runTemplateBuild } from './template.service';
 
@@ -199,14 +199,14 @@ export async function keyHealthCheck(
   ctx: AppContext,
 ): Promise<{ checked: number; invalidated: string[] }> {
   const keys = await ctx.prisma.apiKey.findMany({
-    where: { status: 'ACTIVE', provider: 'anthropic' },
+    where: { status: 'ACTIVE' },
     take: 1000,
   });
   const invalidated: string[] = [];
   for (const k of keys) {
     let result;
     try {
-      result = await ctx.providers.anthropic.validateKey(await decryptApiKey(ctx, k));
+      result = await adapterFor(ctx, k.provider).validateKey(await decryptApiKey(ctx, k));
     } catch (err) {
       ctx.logger.warn({ err, keyId: k.id }, 'key health check failed');
       continue;
