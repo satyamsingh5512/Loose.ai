@@ -30,6 +30,7 @@ import { useOrgQuery, useOrgs } from '@/hooks/api/orgs';
 import i18n from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useUiStore } from '@/stores/uiStore';
+import { Wordmark } from './Wordmark';
 
 interface NavItem {
   to: string;
@@ -85,8 +86,10 @@ export function visibleNavItems(orgId: string, role: Role | null | undefined): N
 
 function navClass({ isActive }: { isActive: boolean }) {
   return cn(
-    'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent hover:text-accent-foreground [&_svg]:size-4',
-    isActive ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground',
+    'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors pointer-coarse:min-h-11 [&_svg]:size-4',
+    isActive
+      ? 'bg-card font-medium text-foreground ring-1 ring-border [&_svg]:text-primary'
+      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
   );
 }
 
@@ -143,14 +146,13 @@ export function Sidebar({ orgId }: { orgId: string | null }) {
   const close = () => setMobileNavOpen(false);
   return (
     <div className="flex h-full flex-col gap-4 p-3">
-      <Link to="/" className="flex items-center gap-2 px-2 text-lg font-semibold" onClick={close}>
-        <span
-          className="flex size-7 items-center justify-center rounded-md bg-primary text-sm text-primary-foreground"
-          aria-hidden="true"
-        >
-          L
-        </span>
-        loose.ai
+      <Link
+        to="/"
+        className="flex h-9 items-center rounded-md px-2"
+        aria-label="loose.ai home"
+        onClick={close}
+      >
+        <Wordmark />
       </Link>
       <OrgSwitcher orgId={orgId} />
       <nav aria-label={t('shell.nav.main')} className="flex flex-1 flex-col gap-1">
