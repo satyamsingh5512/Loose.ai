@@ -1,4 +1,4 @@
-import { MODELS, resolveModelId, type Mode } from '@loose/shared';
+import { modelsForProvider, providerForModel, resolveModelId, type Mode } from '@loose/shared';
 import { ArrowLeft, Circle, WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -160,7 +160,9 @@ export function ModelPicker({
 }) {
   const { t } = useTranslation();
   const current = resolveModelId(model) ?? model;
-  const known = MODELS.some((m) => m.id === current);
+  // A running session keeps its provider's key: offer only that provider's models.
+  const options = modelsForProvider(providerForModel(current));
+  const known = options.some((m) => m.id === current);
   return (
     <label className="flex items-center gap-2 text-xs">
       <span className="text-muted-foreground">{t('session.model.label')}</span>
@@ -171,7 +173,7 @@ export function ModelPicker({
         onChange={(e) => onChange(e.target.value)}
       >
         {known ? null : <option value={current}>{current}</option>}
-        {MODELS.map((m) => (
+        {options.map((m) => (
           <option key={m.id} value={m.id}>
             {m.displayName}
           </option>
