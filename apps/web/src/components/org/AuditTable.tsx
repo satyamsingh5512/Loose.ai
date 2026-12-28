@@ -317,7 +317,7 @@ export function AuditTable({ orgId }: { orgId: string }) {
             <TableBody>
               {entries.map((e) => (
                 <TableRow key={e.id}>
-                  <TableCell className="text-muted-foreground">{e.seq ?? '—'}</TableCell>
+                  <TableCell className="text-muted-foreground">{e.seq ?? 'None'}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
                     {formatDateTime(e.createdAt)}
                   </TableCell>
@@ -327,8 +327,8 @@ export function AuditTable({ orgId }: { orgId: string }) {
                   <TableCell>
                     <code className="rounded bg-muted px-1 py-0.5 text-xs">{e.action}</code>
                   </TableCell>
-                  <TableCell className="max-w-48 truncate">{e.target ?? '—'}</TableCell>
-                  <TableCell className="text-muted-foreground">{e.ip ?? '—'}</TableCell>
+                  <TableCell className="max-w-48 truncate">{e.target ?? 'None'}</TableCell>
+                  <TableCell className="text-muted-foreground">{e.ip ?? 'None'}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
