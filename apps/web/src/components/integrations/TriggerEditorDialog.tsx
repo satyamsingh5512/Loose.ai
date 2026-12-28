@@ -475,7 +475,7 @@ export function TriggerEditorDialog({
                 <Field
                   id="trigger-cron"
                   label="Cron expression"
-                  description="minute hour day month weekday — for example 0 9 * * 1 for Mondays at 9:00."
+                  description="minute hour day month weekday. For example, 0 9 * * 1 runs on Mondays at 9:00."
                   error={err('config.cron')}
                   required
                 >
