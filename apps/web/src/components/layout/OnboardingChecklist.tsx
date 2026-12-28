@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useApiKeys } from '@/hooks/api/keys';
+import { useFeatureFlags } from '@/hooks/api/featureFlags';
 import { useOrgs } from '@/hooks/api/orgs';
 import { useUiStore } from '@/stores/uiStore';
 
@@ -18,13 +19,15 @@ interface Step {
 /** Onboarding checklist (spec §12 UX): add key → join/create org → start first session. */
 export function OnboardingChecklist() {
   const keys = useApiKeys();
+  const { runnerMock } = useFeatureFlags();
   const orgs = useOrgs();
   const dismissed = useUiStore((s) => s.onboardingDismissed);
   const setDismissed = useUiStore((s) => s.setOnboardingDismissed);
 
   if (dismissed || keys.isPending || orgs.isPending) return null;
 
-  const hasKey = (keys.data ?? []).some((k) => k.status === 'ACTIVE');
+  // Mock-agent servers need no key at all — the step counts as done there.
+  const hasKey = runnerMock || (keys.data ?? []).some((k) => k.status === 'ACTIVE');
   const hasOrg = (orgs.data ?? []).length > 0;
   const steps: Step[] = [
     {
@@ -56,7 +59,7 @@ export function OnboardingChecklist() {
       <CardHeader className="flex-row items-start justify-between">
         <div className="grid gap-1.5">
           <CardTitle id="onboarding-title" as="h2">
-            Get started
+            Set up your workspace
           </CardTitle>
           <CardDescription>
             {doneCount} of {steps.length} done
