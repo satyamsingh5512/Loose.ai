@@ -50,7 +50,12 @@ export function mountObservabilityRoutes(app: Express, ctx: AppContext): void {
 }
 export function mountObservabilityApiRoutes(api: Router, ctx: AppContext): void {
   api.get('/feature-flags', (_req, res) =>
-    res.json({ data: { flags: ctx.featureFlags.all() } satisfies FeatureFlagsDto }),
+    res.json({
+      data: {
+        flags: ctx.featureFlags.all(),
+        runnerMock: ctx.env.RUNNER_MOCK,
+      } satisfies FeatureFlagsDto,
+    }),
   );
 }
 export function mountObservabilityOrgRoutes(org: Router, ctx: AppContext): void {
@@ -59,6 +64,7 @@ export function mountObservabilityOrgRoutes(org: Router, ctx: AppContext): void 
     const dto: FeatureFlagsDto = {
       flags: ctx.featureFlags.all(orgOf(req).org),
       orgControllable: FEATURE_FLAGS.filter((f) => FEATURE_FLAG_DEFINITIONS[f].orgControllable),
+      runnerMock: ctx.env.RUNNER_MOCK,
     };
     res.json({ data: dto });
   });
