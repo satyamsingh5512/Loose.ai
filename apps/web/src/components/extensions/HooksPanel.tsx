@@ -102,7 +102,7 @@ export function HooksPanel({
     <div className="grid gap-4">
       <PanelHeader
         title="Hooks"
-        description="Automatic checks that run before or after the AI acts. They can block, ask for approval or rewrite an action — enforced by the server."
+        description="Automatic checks that run before or after the agent acts. The server enforces them: they can block an action, ask for approval or rewrite it."
         actions={
           isAdmin ? (
             <Button onClick={() => setCreating(true)}>
