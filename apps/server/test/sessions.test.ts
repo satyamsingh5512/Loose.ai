@@ -320,19 +320,30 @@ describe('preflight', () => {
     expectError(await member.post('/api/v1/sessions', { projectId: p.id }), 'LSE-TPL-001', 409);
   });
 
-  it('LSE-KEY-001 without a key, LSE-KEY-003 with only an invalid key', async () => {
-    const { admin, project } = await world();
+  it('LSE-KEY-001 without a key, LSE-KEY-003 with only an invalid key (real runner, RUNNER_MOCK=false)', async () => {
+    const { app: app2, ctx: ctx2 } = makeApp({ env: { RUNNER_MOCK: 'false' } });
+    const admin = await login(app2);
+    await linkGithub(ctx2, admin.user.id);
+    const org = await createOrg(admin);
+    const project = await createReadyProject(ctx2, org.id);
     expectError(
       await admin.post('/api/v1/sessions', { projectId: project.id }),
       'LSE-KEY-001',
       400,
     );
-    await addApiKey(ctx, admin.user.id, 'INVALID');
+    await addApiKey(ctx2, admin.user.id, 'INVALID');
     expectError(
       await admin.post('/api/v1/sessions', { projectId: project.id }),
       'LSE-KEY-003',
       401,
     );
+  });
+
+  it('mock runner needs no API key: session starts without one', async () => {
+    const { admin, project } = await world();
+    const created = await start(admin, project.id);
+    const s = await settle(ctx, created.id);
+    expect(s.status).toBe('RUNNING');
   });
 
   it('LSE-KEY-013 for an unknown model; dated snapshots resolve', async () => {
