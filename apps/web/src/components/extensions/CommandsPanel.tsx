@@ -67,14 +67,14 @@ function SyntaxHelp() {
       <p className="font-medium text-foreground">Template syntax</p>
       <ul className="mt-1 grid gap-0.5">
         <li>
-          <code>$ARGUMENTS</code> — everything typed after the command (<code>$1</code>…
+          <code>$ARGUMENTS</code>: everything typed after the command (<code>$1</code>…
           <code>$9</code> for single words).
         </li>
         <li>
-          <code>@path/to/file</code> — includes that repository file.
+          <code>@path/to/file</code>: includes that repository file.
         </li>
         <li>
-          <code>!`npm test`</code> — runs the command in the sandbox first and includes its output.
+          <code>!`npm test`</code>: runs the command in the sandbox first and includes its output.
         </li>
         <li>
           Frontmatter: <code>description</code>, <code>argument-hint</code>,{' '}
