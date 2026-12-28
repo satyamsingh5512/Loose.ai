@@ -155,6 +155,10 @@ enum DeletionStatus {
 model User {
   id                   String    @id @default(cuid())
   email                String    @unique
+  /// Optional sign-in username (unique when set); login accepts email or username.
+  username             String?   @unique
+  /// scrypt password hash (`scrypt$N$r$p$salt$hash`); null = password sign-in not set up.
+  passwordHash         String?
   name                 String?
   avatarUrl            String?
   preferredMode        Mode      @default(SIMPLE)
