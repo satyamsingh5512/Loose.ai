@@ -54,6 +54,7 @@ import { securityHeaders } from './middleware/securityHeaders';
 import { requireJsonBody } from './middleware/validate';
 import { registerPlatform, type PlatformRole } from './platform/register';
 import { AnthropicAdapter } from './providers/anthropic';
+import { GroqAdapter } from './providers/groq';
 import type { ProviderAdapter } from './providers/adapter';
 import { authRouter } from './routes/auth';
 import { githubRouter, githubWebhookHandler } from './routes/github';
@@ -86,6 +87,7 @@ export interface BuildContextInput {
   kms?: KmsProvider;
   fetch?: typeof fetch;
   anthropic?: ProviderAdapter;
+  groq?: ProviderAdapter;
   /** Overrides (tests): sandbox provider/builder, job runner, event stores, storage. */
   sandbox?: SandboxProvider;
   templateBuilder?: TemplateBuilder;
@@ -136,7 +138,10 @@ export function buildContext(input: BuildContextInput): AppContext {
     logger,
     crypto: new EnvelopeCrypto(input.kms ?? createKmsProvider(env)),
     fetch: fetchFn,
-    providers: { anthropic: input.anthropic ?? new AnthropicAdapter({ fetch: fetchFn }) },
+    providers: {
+      anthropic: input.anthropic ?? new AnthropicAdapter({ fetch: fetchFn }),
+      groq: input.groq ?? new GroqAdapter({ fetch: fetchFn }),
+    },
     sessions: new SessionService(input.prisma),
     audit: new AuditService(input.prisma, logger),
     sandbox,
