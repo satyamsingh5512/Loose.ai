@@ -47,6 +47,8 @@ import {
   parseQuickNote,
   planSteps,
   remainingBudgetUsd,
+  MODEL_PROVIDER_LABELS,
+  providerForModel,
   resolveModelId,
   riskForChange,
   scrubSecrets,
@@ -78,6 +80,7 @@ import {
   type ToolApprovalDto,
   type Viewport,
   type BudgetScope,
+  type ModelProvider,
 } from '@loose/shared';
 import type { AppContext } from '../context';
 import { SessionOwnerLease } from '../lib/events/cluster';
@@ -86,7 +89,7 @@ import { AppError } from '../lib/errors';
 import { emitBudgetExceeded, emitTurnCompleted } from '../lib/events/platformEvents';
 import { sleep } from '../lib/resilience';
 import type { BackgroundProcess, SandboxHandle } from '../lib/sandbox';
-import { decryptApiKey } from './apiKey.service';
+import { adapterFor, decryptApiKey } from './apiKey.service';
 import { viewerMode } from './agentChat.service';
 import {
   createCheckpoint,
@@ -232,6 +235,8 @@ interface ProjectInfo {
 interface AgentRuntime {
   sessionId: string;
   userId: string;
+  /** Provider of the session's model; fixed for the runtime (its key is in the runner env). */
+  provider: ModelProvider;
   userName: string;
   sandbox: SandboxHandle;
   launch: RunnerLaunch;
@@ -441,10 +446,19 @@ export class Orchestrator {
     };
   }
 
-  async #ownerKey(userId: string): Promise<{ row: ApiKey; key: string | null }> {
-    const row = await activeKeyFor(this.ctx, userId);
-    // Mock runners never call Anthropic: the key stays out of their environment.
-    return { row, key: this.ctx.env.RUNNER_MOCK ? null : await decryptApiKey(this.ctx, row) };
+  async #ownerKey(
+    userId: string,
+    provider: ModelProvider,
+  ): Promise<{ row: ApiKey | null; key: string | null; keyEnv: Record<string, string> }> {
+    const row = await activeKeyFor(this.ctx, userId, provider);
+    // Mock runners never call a provider: the key stays out of their environment
+    // (and may not exist at all — mock sessions need no API key).
+    const key = row && !this.ctx.env.RUNNER_MOCK ? await decryptApiKey(this.ctx, row) : null;
+    return {
+      row,
+      key,
+      keyEnv: key ? adapterFor(this.ctx, provider).toAgentEnv(key) : {},
+    };
   }
 
   async #createRuntime(
@@ -452,13 +466,15 @@ export class Orchestrator {
     sandbox: SandboxHandle,
     launch: RunnerLaunch,
   ): Promise<AgentRuntime> {
-    const { key } = await this.#ownerKey(session.userId);
+    const provider = providerForModel(session.model);
+    const { key, keyEnv } = await this.#ownerKey(session.userId, provider);
     const info = await this.#projectInfo(session, key);
     info.tctx.workspaceDir = sandbox.paths.workspace;
     const user = await this.ctx.prisma.user.findUnique({ where: { id: session.userId } });
     const rt: AgentRuntime = {
       sessionId: session.id,
       userId: session.userId,
+      provider,
       userName: user?.name ?? user?.email ?? 'Someone',
       sandbox,
       launch,
@@ -493,7 +509,7 @@ export class Orchestrator {
       this.#runtimes.delete(session.id);
       throw err;
     }
-    await this.#spawn(rt, key);
+    await this.#spawn(rt, keyEnv);
     return rt;
   }
 
@@ -586,9 +602,9 @@ export class Orchestrator {
     if (prepared.extensions.skippedSkills.length) await this.#error(s.id, 'LSE-AGT-015');
   }
 
-  async #spawn(rt: AgentRuntime, apiKey: string | null): Promise<void> {
-    const envs: Record<string, string> = { ...rt.launch.envs, ...rt.mcpEnv };
-    if (apiKey) envs.ANTHROPIC_API_KEY = apiKey;
+  async #spawn(rt: AgentRuntime, keyEnv: Record<string, string>): Promise<void> {
+    // The provider adapter names the env var (ANTHROPIC_API_KEY, GROQ_API_KEY, …).
+    const envs: Record<string, string> = { ...rt.launch.envs, ...rt.mcpEnv, ...keyEnv };
     rt.lineBuf = '';
     const proc = await rt.sandbox.runBackground(rt.launch.command, {
       cwd: rt.launch.cwd,
@@ -711,8 +727,8 @@ export class Orchestrator {
       const s = await this.ctx.prisma.session.findUniqueOrThrow({ where: { id: rt.sessionId } });
       if (s.status !== 'RUNNING') return;
       await this.#writeConfig(s, rt.sandbox, rt.launch, rt);
-      const { key } = await this.#ownerKey(rt.userId);
-      await this.#spawn(rt, key);
+      const { keyEnv } = await this.#ownerKey(rt.userId, rt.provider);
+      await this.#spawn(rt, keyEnv);
       this.#drain(rt);
     } catch (err) {
       this.ctx.logger.warn({ err, sessionId: rt.sessionId }, 'runner restart failed');
@@ -856,7 +872,7 @@ export class Orchestrator {
     const org = await this.ctx.prisma.organization.findUniqueOrThrow({
       where: { id: session.project.orgId },
     });
-    const key = await activeKeyFor(this.ctx, session.userId);
+    const key = await activeKeyFor(this.ctx, session.userId, providerForModel(session.model));
     await assertBudgets(this.ctx, org, session.userId, key);
     const rt = await this.#runtimeFor(session);
     if (rt.rewinding) throw new AppError('LSE-AGT-011', { devMessage: 'A rewind is in progress' });
@@ -1208,6 +1224,15 @@ export class Orchestrator {
     const { session } = await this.#access(caller, sessionId, 'write');
     const id = resolveModelId(model);
     if (!id) throw new AppError('LSE-KEY-013', { devMessage: `Unknown model ${model}` });
+    const current = providerForModel(session.model);
+    const next = providerForModel(id);
+    if (next !== current) {
+      // The runner holds the key of one provider; switching needs a new session.
+      throw new AppError('LSE-KEY-013', {
+        devMessage: `Cannot switch a ${current} session to ${next} model ${id}`,
+        userMessage: `This session runs on ${MODEL_PROVIDER_LABELS[current]}. Start a new session to use a ${MODEL_PROVIDER_LABELS[next]} model.`,
+      });
+    }
     await this.ctx.prisma.session.update({ where: { id: sessionId }, data: { model: id } });
     const rt = this.#runtimes.get(session.id);
     if (rt) await this.#send(rt, makeRunnerCommand('set_model', { model: id }));
@@ -1767,7 +1792,7 @@ export class Orchestrator {
     }
     if (code === 'LSE-KEY-003') {
       const key = await this.ctx.prisma.apiKey.findFirst({
-        where: { userId: rt.userId, orgId: null, provider: 'anthropic', status: 'ACTIVE' },
+        where: { userId: rt.userId, orgId: null, provider: rt.provider, status: 'ACTIVE' },
         orderBy: { createdAt: 'desc' },
       });
       if (key) {
@@ -1871,7 +1896,7 @@ export class Orchestrator {
         where: { id: rt.info.org.id },
       });
       rt.info.org = org;
-      const key = await activeKeyFor(this.ctx, rt.userId);
+      const key = await activeKeyFor(this.ctx, rt.userId, rt.provider);
       const hit = await findExceededBudget(this.ctx, org, rt.userId, key);
       if (hit) this.#budgetStop(rt, 'LSE-KEY-012', hit);
     } catch {
