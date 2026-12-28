@@ -19,7 +19,7 @@ import { isExportActive } from '@/hooks/api/governance';
 import { formatDateTime } from '@/lib/utils';
 
 export function formatBytes(bytes: number | null): string {
-  if (bytes === null) return '—';
+  if (bytes === null) return 'Unknown';
   if (bytes < 1024) return `${bytes} B`;
   const units = ['KB', 'MB', 'GB', 'TB'];
   let n = bytes / 1024;
