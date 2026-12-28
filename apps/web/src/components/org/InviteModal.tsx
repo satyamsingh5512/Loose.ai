@@ -33,9 +33,9 @@ import { useCreateInvite } from '@/hooks/api/orgs';
 import { copyToClipboard } from '@/lib/utils';
 
 const ROLE_LABELS: Record<InviteRole, string> = {
-  ADMIN: 'Admin — manage projects, members and settings',
-  MEMBER: 'Member — start sessions on ready projects',
-  VIEWER: 'Viewer — browse only',
+  ADMIN: 'Admin: manage projects, members and settings',
+  MEMBER: 'Member: start sessions on ready projects',
+  VIEWER: 'Viewer: browse only',
 };
 
 const EXPIRY_OPTIONS = [1, 3, 7, 14, 30];
