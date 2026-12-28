@@ -24,6 +24,7 @@ import {
   hasRoleAtLeast,
   isAdminRole,
   isTerminalRunStatus,
+  providerForModel,
   runClientMessageId,
   runDtoSchema,
   runOptionsSchema,
@@ -790,7 +791,7 @@ class RunDriver {
       });
       const budget = Number(s.budgetUsd ?? 0);
       if (budget > 0 && Number(s.totalCostUsd) >= budget) return 'LSE-AGT-003';
-      const key = await activeKeyFor(this.ctx, s.userId);
+      const key = await activeKeyFor(this.ctx, s.userId, providerForModel(s.model));
       return (await findExceededBudget(this.ctx, s.project.org, s.userId, key))
         ? 'LSE-KEY-012'
         : null;
