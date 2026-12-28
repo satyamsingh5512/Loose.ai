@@ -32,7 +32,9 @@ import {
   hasRoleAtLeast,
   isAdminRole,
   isRecoverableSessionStatus,
+  MODEL_PROVIDER_LABELS,
   parseOrgPolicy,
+  providerForModel,
   resolveModelId,
   sessionBranchName,
   sessionDtoSchema,
@@ -44,6 +46,7 @@ import {
   type ArtifactKind,
   type ErrorCode,
   type Mode,
+  type ModelProvider,
   type OrgSessionsQuery,
   type RunnerConfig,
   type HookEvent,
@@ -289,17 +292,35 @@ async function monthlySpend(ctx: AppContext, where: Prisma.UsageEventWhereInput)
   return Number(agg._sum.costUsd ?? 0);
 }
 
-export async function activeKeyFor(ctx: AppContext, userId: string) {
+/**
+ * The caller's active key for `provider` (the provider serving the session's model), or
+ * null when the runner is in mock mode: mock runners never call a provider, so
+ * requiring (or even validating) a key there would only block demos/tests. In real mode
+ * a missing/invalid key is a preflight error, unchanged.
+ */
+export async function activeKeyFor(
+  ctx: AppContext,
+  userId: string,
+  provider: ModelProvider = 'anthropic',
+) {
   const keys = await ctx.prisma.apiKey.findMany({
-    where: { userId, orgId: null, provider: 'anthropic' },
+    where: { userId, orgId: null, provider },
     orderBy: { createdAt: 'desc' },
   });
   const active = keys.find((k) => k.status === 'ACTIVE');
   if (active) return active;
+  if (ctx.env.RUNNER_MOCK) return null;
+  const name = MODEL_PROVIDER_LABELS[provider];
   if (keys.some((k) => k.status === 'INVALID')) {
-    throw new AppError('LSE-KEY-003', { devMessage: 'The stored API key failed validation' });
+    throw new AppError('LSE-KEY-003', {
+      devMessage: `The stored ${name} API key failed validation`,
+      userMessage: `Your ${name} API key isn't working.`,
+    });
   }
-  throw new AppError('LSE-KEY-001', { devMessage: 'No active Anthropic API key' });
+  throw new AppError('LSE-KEY-001', {
+    devMessage: `No active ${name} API key`,
+    userMessage: `Add your ${name} API key to start.`,
+  });
 }
 
 function resolveMode(
@@ -341,7 +362,7 @@ export async function findExceededBudget(
   ctx: AppContext,
   org: Organization,
   userId: string,
-  key: { monthlyLimitUsd: Prisma.Decimal | null },
+  key: { monthlyLimitUsd: Prisma.Decimal | null } | null,
 ): Promise<ExceededBudget | null> {
   const policy = parseOrgPolicy(org.policy);
   const { orgMonthlyUsd, userMonthlyUsd } = policy.budgets;
@@ -354,7 +375,7 @@ export async function findExceededBudget(
     if (spent >= userMonthlyUsd)
       return { scope: 'user', spentUsd: spent, budgetUsd: userMonthlyUsd };
   }
-  if (key.monthlyLimitUsd !== null) {
+  if (key && key.monthlyLimitUsd !== null) {
     const spent = await monthlySpend(ctx, { userId });
     const limit = Number(key.monthlyLimitUsd);
     if (spent >= limit) return { scope: 'key', spentUsd: spent, budgetUsd: limit };
@@ -366,7 +387,7 @@ export async function assertBudgets(
   ctx: AppContext,
   org: Organization,
   userId: string,
-  key: { monthlyLimitUsd: Prisma.Decimal | null },
+  key: { monthlyLimitUsd: Prisma.Decimal | null } | null,
 ) {
   const hit = await findExceededBudget(ctx, org, userId, key);
   if (hit) throw budgetExceededError(hit.scope);
@@ -454,12 +475,13 @@ export async function startSession(
       'template is outdated (services changed)',
     );
   }
-  const key = await activeKeyFor(ctx, caller.user.id);
   const model = resolveModelId(body.model ?? project.defaultModel ?? DEFAULT_MODEL);
   if (!model)
     throw new AppError('LSE-KEY-013', {
       devMessage: `Unknown model ${body.model ?? project.defaultModel}`,
     });
+  // The model decides the provider, and the provider decides which key pays.
+  const key = await activeKeyFor(ctx, caller.user.id, providerForModel(model));
   const mode = resolveMode(body.mode, caller.user, membership, org);
   const exceeded = await findExceededBudget(ctx, org, caller.user.id, key);
   if (exceeded) {
@@ -646,6 +668,7 @@ export function buildRunnerConfig(
       v: 1,
       sessionId: s.id,
       workspaceDir: sandbox.paths.workspace,
+      provider: providerForModel(s.model),
       model: s.model,
       permissionMode: 'default',
       maxTurns: DEFAULT_MAX_TURNS,
@@ -1064,7 +1087,7 @@ export async function requeueSession(
   });
   if (!project.e2bTemplateId) throw new AppError('LSE-TPL-001');
   // The session keeps running on its owner's key and budget.
-  const key = await activeKeyFor(ctx, session.userId);
+  const key = await activeKeyFor(ctx, session.userId, providerForModel(session.model));
   await assertBudgets(ctx, project.org, session.userId, key);
   if (session.sandboxId) await ctx.sandbox.kill(session.sandboxId).catch(() => false);
   await ctx.prisma.$transaction(async (tx) => {
