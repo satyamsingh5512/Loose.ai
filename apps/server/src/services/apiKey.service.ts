@@ -6,6 +6,7 @@ import type { ApiKey } from '@prisma/client';
 import {
   apiKeyDtoSchema,
   last4,
+  ModelProviderSchema,
   type ApiKeyDto,
   type CreateApiKeyBody,
   type ErrorCode,
@@ -29,8 +30,9 @@ const FAILURE_CODES: Record<KeyValidationFailure, ErrorCode> = {
   network: 'LSE-KEY-010',
 };
 
-function adapterFor(ctx: AppContext, provider: string): ProviderAdapter {
-  if (provider === 'anthropic') return ctx.providers.anthropic;
+export function adapterFor(ctx: AppContext, provider: string): ProviderAdapter {
+  const parsed = ModelProviderSchema.safeParse(provider);
+  if (parsed.success) return ctx.providers[parsed.data];
   throw new AppError('LSE-KEY-013', { devMessage: `Unsupported provider ${provider}` });
 }
 
