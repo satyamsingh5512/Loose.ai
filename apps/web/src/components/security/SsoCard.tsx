@@ -120,7 +120,7 @@ function SsoForm({
               <NativeSelect {...aria} value="OIDC" disabled onChange={() => undefined}>
                 <option value="OIDC">{t('orgSecurity.sso.oidc')}</option>
                 <option value="SAML" disabled>
-                  {t('orgSecurity.sso.saml')} — {t('orgSecurity.sso.samlUnavailable')}
+                  {t('orgSecurity.sso.saml')}: {t('orgSecurity.sso.samlUnavailable')}
                 </option>
               </NativeSelect>
             )}
