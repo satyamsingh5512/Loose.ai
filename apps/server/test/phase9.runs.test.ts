@@ -432,12 +432,12 @@ describe('POST /runs → session → prompt → PR', () => {
 // ---- failures --------------------------------------------------------------------------------
 
 describe('failure paths', () => {
-  it('preflight errors are returned as-is and no run is kept (no API key → LSE-KEY-001)', async () => {
+  it('mock runner needs no API key: a run without a key is created and succeeds', async () => {
     const w = await world({}, { key: false });
     const res = await w.owner.post('/api/v1/runs', { projectId: w.projectId, prompt: 'Go' });
-    expectError(res, 'LSE-KEY-001', 400);
-    expect(await prisma.run.count()).toBe(0);
-    expect(await prisma.session.count()).toBe(0);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const done = await waitTerminal(res.body.data.id as string);
+    expect(done.status).toBe('SUCCEEDED');
   });
 
   it('monthly budget exhausted → LSE-KEY-012 and a budget.exceeded event', async () => {
