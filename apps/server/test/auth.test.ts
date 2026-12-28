@@ -499,6 +499,85 @@ describe('dev login gating', () => {
   });
 });
 
+describe('password auth', () => {
+  const { app } = makeApp();
+
+  async function register(agent: ReturnType<typeof request.agent>, body: object) {
+    const csrf = await csrfFor(agent);
+    return agent.post('/api/v1/auth/register').set(CSRF_HEADER, csrf).send(body);
+  }
+
+  async function login(
+    agent: ReturnType<typeof request.agent>,
+    identifier: string,
+    password: string,
+  ) {
+    const csrf = await csrfFor(agent);
+    return agent.post('/api/v1/auth/login').set(CSRF_HEADER, csrf).send({ identifier, password });
+  }
+
+  it('register then login by username and by email; wrong password → LSE-AUTH-013', async () => {
+    const email = uniqueEmail('pw');
+    const username = `pw_${Date.now().toString(36)}`;
+    const agent = request.agent(app);
+    const reg = await register(agent, { email, username, password: 'correct-horse-1' });
+    expect(reg.status, JSON.stringify(reg.body)).toBe(200);
+    expect(reg.body.data).toMatchObject({ email });
+    expect(cookieLine(reg, SESSION_COOKIE)).toBeDefined();
+    const stored = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(stored.username).toBe(username);
+    expect(stored.passwordHash).toMatch(/^scrypt\$/);
+    expect(stored.passwordHash).not.toContain('correct-horse-1');
+
+    expectError(await login(request.agent(app), username, 'wrong-password'), 'LSE-AUTH-013', 401);
+    expectError(
+      await login(request.agent(app), 'nobody@example.com', 'correct-horse-1'),
+      'LSE-AUTH-013',
+      401,
+    );
+
+    const byUsername = request.agent(app);
+    const res1 = await login(byUsername, username.toUpperCase(), 'correct-horse-1');
+    expect(res1.status, JSON.stringify(res1.body)).toBe(200);
+    expect((await byUsername.get('/api/v1/auth/me')).body.data.email).toBe(email);
+
+    const byEmail = request.agent(app);
+    const res2 = await login(byEmail, email, 'correct-horse-1');
+    expect(res2.status, JSON.stringify(res2.body)).toBe(200);
+  });
+
+  it('duplicate email or username → LSE-AUTH-005', async () => {
+    const email = uniqueEmail('pw');
+    const username = `pw_${Date.now().toString(36)}_dup`;
+    expect(
+      (await register(request.agent(app), { email, username, password: 'password-123' })).status,
+    ).toBe(200);
+    expectError(
+      await register(request.agent(app), {
+        email,
+        username: 'someone_else',
+        password: 'password-123',
+      }),
+      'LSE-AUTH-005',
+      409,
+    );
+    expectError(
+      await register(request.agent(app), {
+        email: uniqueEmail('pw'),
+        username,
+        password: 'password-123',
+      }),
+      'LSE-AUTH-005',
+      409,
+    );
+  });
+
+  it('short password is rejected by validation', async () => {
+    const res = await register(request.agent(app), { email: uniqueEmail('pw'), password: 'short' });
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('auth rate limiting', () => {
   it('more than RATE_LIMIT_AUTH_MAX attempts/min per IP → 429 LSE-AUTH-008 with Retry-After', async () => {
     const { app } = makeApp({ env: { RATE_LIMIT_AUTH_MAX: '3' } });
