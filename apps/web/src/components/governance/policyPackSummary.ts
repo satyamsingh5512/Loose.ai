@@ -8,7 +8,7 @@ export interface RuleLine {
 }
 
 const list = (items: readonly string[] | undefined, max = 4): string => {
-  if (!items || items.length === 0) return '—';
+  if (!items || items.length === 0) return 'None';
   const shown = items.slice(0, max).join(', ');
   return items.length > max ? `${shown} (+${items.length - max})` : shown;
 };
@@ -34,13 +34,13 @@ export function summarizeRules(rules: PolicyPackRules): RuleLine[] {
     const parts: string[] = [];
     if (rules.commandPolicy.allow) parts.push(`allow ${list(rules.commandPolicy.allow, 3)}`);
     if (rules.commandPolicy.deny) parts.push(`deny ${list(rules.commandPolicy.deny, 3)}`);
-    out.push({ field: 'commandPolicy', label: 'commandPolicy', value: parts.join('; ') || '—' });
+    out.push({ field: 'commandPolicy', label: 'commandPolicy', value: parts.join('; ') || 'None' });
   }
   if (rules.approvalGates) {
     const on = (['dependencies', 'migrations', 'deletes'] as const).filter(
       (g) => rules.approvalGates?.[g] === true,
     );
-    out.push({ field: 'approvalGates', label: 'approvalGates', value: on.join(', ') || '—' });
+    out.push({ field: 'approvalGates', label: 'approvalGates', value: on.join(', ') || 'None' });
   }
   if (rules.networkAllowlist) {
     out.push({
