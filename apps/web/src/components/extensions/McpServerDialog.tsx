@@ -266,7 +266,7 @@ export function McpServerDialog({
                     <option value="">Custom server</option>
                     {catalog.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} — {c.description}
+                        {c.name}: {c.description}
                       </option>
                     ))}
                   </NativeSelect>
@@ -364,7 +364,7 @@ export function McpServerDialog({
                     {k}
                   </Badge>
                 ))}
-                <span>— enter a value below only to replace it.</span>
+                <span>Enter a value below only to replace it.</span>
               </p>
             ) : null}
             {credentials.map((c, i) => (
