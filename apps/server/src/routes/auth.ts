@@ -11,8 +11,12 @@ import {
   oauthCallbackQuerySchema,
   oauthProviderParamsSchema,
   oauthStartQuerySchema,
+  passwordLoginBodySchema,
+  passwordRegisterBodySchema,
   isSafeReturnTo,
   type DevLoginBody,
+  type PasswordLoginBody,
+  type PasswordRegisterBody,
   type ErrorCode,
   type LogoutBody,
   type OAuthCallbackQuery,
@@ -35,7 +39,13 @@ import { attachSession, requireAuth } from '../middleware/requireAuth';
 import { authUser } from '../middleware/requireOrg';
 import { queryOf, validate } from '../middleware/validate';
 import type { OAuthClients } from '../services/oauth.service';
-import { findOrCreateDevUser, getUserDto, resolveOAuthUser } from '../services/user.service';
+import {
+  findOrCreateDevUser,
+  getUserDto,
+  registerWithPassword,
+  resolveOAuthUser,
+  verifyPasswordLogin,
+} from '../services/user.service';
 
 const authSessionDtoSchema = z.object({
   id: z.string(),
@@ -110,6 +120,26 @@ export function authRouter(ctx: AppContext, limiters: RateLimiters, oauth: OAuth
     });
     clearSessionCookie(res, ctx.env);
     res.json({ data: { ok: true } });
+  });
+
+  // ---- Password sign-in -----------------------------------------------------
+  r.post(
+    '/register',
+    limiters.auth,
+    validate({ body: passwordRegisterBodySchema }),
+    async (req, res) => {
+      const body = req.body as PasswordRegisterBody;
+      const user = await registerWithPassword(ctx, body);
+      const session = await startSession(ctx, req, res, user);
+      res.json({ data: await getUserDto(ctx, user.id, { session }) });
+    },
+  );
+
+  r.post('/login', limiters.auth, validate({ body: passwordLoginBodySchema }), async (req, res) => {
+    const body = req.body as PasswordLoginBody;
+    const user = await verifyPasswordLogin(ctx, body.identifier, body.password);
+    const session = await startSession(ctx, req, res, user);
+    res.json({ data: await getUserDto(ctx, user.id, { session }) });
   });
 
   // ------------------------------------------------------------------------
