@@ -1,5 +1,6 @@
 /** Dependency container passed to every router/middleware factory. */
 import type { PrismaClient } from '@prisma/client';
+import type { ModelProvider } from '@loose/shared';
 import type { Env } from './config/env';
 import type { EnvelopeCrypto } from './lib/crypto';
 import type { PlatformEventBus } from './lib/events/platformEvents';
@@ -30,7 +31,7 @@ export interface AppContext {
   crypto: EnvelopeCrypto;
   /** Outbound HTTP (OAuth, GitHub). Injected in tests. */
   fetch: typeof fetch;
-  providers: { anthropic: ProviderAdapter };
+  providers: Record<ModelProvider, ProviderAdapter>;
   /** Auth (cookie) sessions — not agent sessions. */
   sessions: SessionService;
   audit: AuditService;
