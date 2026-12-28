@@ -3,6 +3,7 @@ import type { AuthSession, Prisma, User } from '@prisma/client';
 import { userDtoSchema, type OAuthProvider, type UpdateMeBody, type UserDto } from '@loose/shared';
 import type { AppContext } from '../context';
 import { AppError } from '../lib/errors';
+import { dummyPasswordHash, hashPassword, verifyPassword } from '../lib/password';
 import { sessionNeedsMfa } from './identity/accessPolicy';
 import type { OAuthProfile, OAuthTokens } from './oauth.service';
 
@@ -160,6 +161,58 @@ export async function findOrCreateDevUser(
     create: { email, name: name ?? email.split('@')[0] ?? null },
     update: name ? { name } : {},
   });
+}
+
+export interface RegisterWithPasswordInput {
+  email: string;
+  username?: string | undefined;
+  password: string;
+  name?: string | undefined;
+}
+
+/** Create an account with email/username + password (POST /auth/register). */
+export async function registerWithPassword(
+  ctx: AppContext,
+  input: RegisterWithPasswordInput,
+): Promise<User> {
+  const email = input.email.trim().toLowerCase();
+  const username = input.username?.trim().toLowerCase() || null;
+  const existing = await ctx.prisma.user.findFirst({
+    where: { OR: [{ email }, ...(username ? [{ username }] : [])] },
+    select: { id: true },
+  });
+  if (existing) {
+    throw new AppError('LSE-AUTH-005', { devMessage: 'email or username already in use' });
+  }
+  return ctx.prisma.user.create({
+    data: {
+      email,
+      username,
+      passwordHash: await hashPassword(input.password),
+      name: input.name ?? username ?? email.split('@')[0] ?? null,
+    },
+  });
+}
+
+/**
+ * Verify an email/username + password login (POST /auth/login).
+ * Unknown accounts and password-less (OAuth-only) accounts get the same
+ * LSE-AUTH-013 as a wrong password, with a dummy scrypt run for timing.
+ */
+export async function verifyPasswordLogin(
+  ctx: AppContext,
+  identifier: string,
+  password: string,
+): Promise<User> {
+  const id = identifier.trim().toLowerCase();
+  const user = await ctx.prisma.user.findUnique({
+    where: id.includes('@') ? { email: id } : { username: id },
+  });
+  const ok = await verifyPassword(password, user?.passwordHash ?? (await dummyPasswordHash()));
+  if (!user || !user.passwordHash || !ok) {
+    throw new AppError('LSE-AUTH-013', { devMessage: 'invalid identifier or password' });
+  }
+  return user;
 }
 
 /** Decrypted GitHub access token for a user, or null if not linked. */
