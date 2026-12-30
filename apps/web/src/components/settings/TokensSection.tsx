@@ -110,7 +110,8 @@ function CreateTokenForm() {
   if ((orgs.data ?? []).length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        Join or create an organization to create API tokens — tokens are scoped to one organization.
+        Join or create an organization to create API tokens. Each token is scoped to one
+        organization.
       </p>
     );
   }
@@ -209,7 +210,7 @@ function CreateTokenForm() {
             ))}
           </div>
           <p id="token-scopes-help" className="text-xs text-muted-foreground">
-            A <code>:write</code> scope does not include its <code>:read</code> twin — the CLI and
+            A <code>:write</code> scope does not include its <code>:read</code> twin. The CLI and
             SDK need <code>runs:write</code> to start a run and <code>runs:read</code> to follow it.
           </p>
           {err('scopes') ? (
