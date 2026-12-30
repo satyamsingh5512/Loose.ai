@@ -1,4 +1,11 @@
-import { createApiKeyBodySchema, type ApiKeyDto, type KeyStatus } from '@loose/shared';
+import {
+  createApiKeyBodySchema,
+  MODEL_PROVIDER_LABELS,
+  MODEL_PROVIDERS,
+  type ApiKeyDto,
+  type KeyStatus,
+  type ModelProvider,
+} from '@loose/shared';
 import { KeyRound, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { fieldErrorOf, MutationError } from '@/components/errors/MutationError';
@@ -9,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { Input, NativeSelect } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -37,26 +44,36 @@ export function KeyStatusBadge({ status }: { status: KeyStatus }) {
   );
 }
 
+/** Key prefix and placeholder per provider (hints only; the server validates live). */
+const KEY_FORMAT: Record<ModelProvider, { prefix: string; placeholder: string }> = {
+  anthropic: { prefix: 'sk-ant-', placeholder: 'sk-ant-…' },
+  groq: { prefix: 'gsk_', placeholder: 'gsk_…' },
+};
+
 /** Client-side hint while typing (the server does the real, live validation). */
-function liveHint(key: string): { error?: string; hint?: string } {
+function liveHint(key: string, provider: ModelProvider): { error?: string; hint?: string } {
   const trimmed = key.trim();
   if (!trimmed) return {};
   const r = createApiKeyBodySchema.shape.key.safeParse(trimmed);
   if (!r.success) return { error: r.error.issues[0]?.message ?? 'Check the key' };
-  if (!trimmed.startsWith('sk-ant-')) {
-    return { hint: "Anthropic keys usually start with “sk-ant-”. We'll check it with Anthropic." };
+  const name = MODEL_PROVIDER_LABELS[provider];
+  const { prefix } = KEY_FORMAT[provider];
+  if (!trimmed.startsWith(prefix)) {
+    return { hint: `${name} keys usually start with “${prefix}”. We'll check it with ${name}.` };
   }
-  return { hint: 'Looks like an Anthropic key. We will check it with Anthropic when you save.' };
+  return { hint: `Looks like a ${name} key. We will check it with ${name} when you save.` };
 }
 
 function AddKeyForm() {
+  const [provider, setProvider] = useState<ModelProvider>('anthropic');
   const [key, setKey] = useState('');
   const [label, setLabel] = useState('');
   const [touched, setTouched] = useState(false);
   const add = useAddApiKey();
   const handleError = useErrorHandler();
+  const providerName = MODEL_PROVIDER_LABELS[provider];
 
-  const live = liveHint(key);
+  const live = liveHint(key, provider);
   const serverError = add.error ? ApiError.from(add.error) : null;
   // LSE-KEY-011 ("doesn't look like a valid key") belongs under the key field.
   const keyError =
@@ -68,7 +85,7 @@ function AddKeyForm() {
     e.preventDefault();
     setTouched(true);
     const parsed = createApiKeyBodySchema.safeParse({
-      provider: 'anthropic',
+      provider,
       key,
       ...(label.trim() ? { label } : {}),
     });
@@ -91,8 +108,26 @@ function AddKeyForm() {
   return (
     <form className="grid gap-4" onSubmit={onSubmit} noValidate aria-labelledby="add-key-title">
       <h3 id="add-key-title" className="font-medium">
-        Add an Anthropic API key
+        Add an API key
       </h3>
+      <Field id="api-key-provider" label="Provider">
+        {(aria) => (
+          <NativeSelect
+            {...aria}
+            value={provider}
+            onChange={(e) => {
+              setProvider(e.target.value as ModelProvider);
+              if (add.error) add.reset();
+            }}
+          >
+            {MODEL_PROVIDERS.map((p) => (
+              <option key={p} value={p}>
+                {MODEL_PROVIDER_LABELS[p]}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+      </Field>
       <Field
         id="api-key-value"
         label="API key"
@@ -112,7 +147,7 @@ function AddKeyForm() {
               if (add.error) add.reset();
             }}
             onBlur={() => setTouched(Boolean(key))}
-            placeholder="sk-ant-…"
+            placeholder={KEY_FORMAT[provider].placeholder}
             className="font-mono"
           />
         )}
@@ -134,11 +169,11 @@ function AddKeyForm() {
           Validate &amp; save
         </Button>
         <span className="text-sm text-muted-foreground" aria-live="polite">
-          {add.isPending ? 'Checking your key with Anthropic…' : ''}
+          {add.isPending ? `Checking your key with ${providerName}…` : ''}
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
-        Your key is encrypted before it is stored and is never shown again — only its last 4
+        Your key is encrypted before it is stored and is never shown again, apart from its last 4
         characters.
       </p>
     </form>
@@ -183,8 +218,11 @@ function KeyList() {
                 <div className="flex items-center gap-2">
                   <KeyRound className="size-4 text-muted-foreground" aria-hidden="true" />
                   <div>
-                    <div className="font-medium">{k.label ?? 'Anthropic key'}</div>
+                    <div className="font-medium">
+                      {k.label ?? `${MODEL_PROVIDER_LABELS[k.provider]} key`}
+                    </div>
                     <div className="font-mono text-xs text-muted-foreground">
+                      {k.label ? `${MODEL_PROVIDER_LABELS[k.provider]} · ` : ''}
                       <span aria-hidden="true">••••</span>
                       <span className="sr-only">ending in </span>
                       {k.last4}
@@ -249,7 +287,7 @@ function KeyList() {
         title="Delete API key?"
         description={
           toDelete
-            ? `The key ending in ${toDelete.last4} will be removed from loose.ai. It stays valid at Anthropic — revoke it there too if it's compromised.`
+            ? `The key ending in ${toDelete.last4} will be removed from loose.ai. It stays valid at ${MODEL_PROVIDER_LABELS[toDelete.provider]}, so revoke it there too if it's compromised.`
             : ''
         }
         confirmLabel="Delete key"
@@ -278,8 +316,9 @@ export function ApiKeysSection() {
           API keys
         </CardTitle>
         <CardDescription>
-          loose.ai uses your own Anthropic key for sessions (bring your own key). Keys are checked
-          live before they&apos;re saved.
+          loose.ai uses your own provider key for sessions (bring your own key): Anthropic for
+          Claude models, Groq for the GPT-OSS models. The project&apos;s model decides which key a
+          session uses. Keys are checked live before they&apos;re saved.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-6">
